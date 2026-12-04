@@ -9,6 +9,34 @@ import { useDisplayStore } from '@/store/displayStore'
  * equipo, él la manda y el cajón se abre SIN papel; si no, se imprime una línea mínima.
  */
 
+// Pedido al conector lanzado al tocar "Confirmar pago", antes de que responda el servidor
+let earlyDrawer: Promise<boolean> | null = null
+
+/**
+ * Al tocar "Confirmar pago" (modo "solo abrir cajón"): pide al conector abrir el cajón YA, en
+ * paralelo con el registro de la venta. Así abre al instante, como el programa de caja anterior,
+ * sin esperar la respuesta del servidor en la nube.
+ */
+export function openDrawerEarly() {
+  earlyDrawer = openDrawerViaConnector()
+}
+
+/** Si la venta no se pudo registrar, se olvida el pedido adelantado. */
+export function forgetEarlyDrawer() {
+  earlyDrawer = null
+}
+
+/**
+ * Ya registrada la venta: si el conector abrió el cajón al confirmar, no hace nada más; si no
+ * está instalado o no respondió, imprime la línea de respaldo (que abre el cajón).
+ */
+export async function finishSaleDrawer(fallbackText: string) {
+  const pending = earlyDrawer
+  earlyDrawer = null
+  const opened = pending ? await pending : await openDrawerViaConnector()
+  if (!opened) printDrawerSlip(fallbackText)
+}
+
 /** Abre el cajón: por el conector (sin papel) o, si no está, imprimiendo `fallbackText`. */
 export async function openDrawer(fallbackText: string) {
   if (await openDrawerViaConnector()) return

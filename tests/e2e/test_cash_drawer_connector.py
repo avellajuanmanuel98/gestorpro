@@ -94,6 +94,27 @@ def test_drawer_opens_through_the_connector_without_printing(bakery, browser, li
         page.get_by_role('button', name='Pantalla e impresora').click()
         page.get_by_text('Conector del cajón: funcionando').wait_for()
 
+        # El cajón se pide al tocar "Confirmar pago", sin esperar al servidor: con el servidor
+        # lento (1,5 s), el conector ya recibió la orden antes de que aparezca "Venta registrada"
+        HITS.clear()
+
+        def slow_sale(route):
+            if route.request.method == 'POST':
+                page.wait_for_timeout(1500)
+            route.continue_()
+        page.route('**/api/sales/', slow_sale)
+        for _ in range(3):
+            page.get_by_role('button', name=re.compile('Pan de bono')).first.click()
+        page.get_by_role('button', name=re.compile('^Cobrar')).click()
+        page.get_by_role('dialog', name='Cobrar').get_by_role('button', name='Confirmar pago').click()
+        page.wait_for_timeout(400)
+        assert ('POST', '/cajon') in HITS and not page.get_by_role('dialog', name='Venta registrada').is_visible()
+        page.get_by_role('dialog', name='Venta registrada').wait_for()
+        page.unroute('**/api/sales/')
+        page.wait_for_timeout(500)
+        assert page.evaluate('window.__prints') == 1 and HITS.count(('POST', '/cajon')) == 1  # una sola vez
+        page.get_by_role('button', name='Nueva venta').click()
+
         # El botón "Abrir cajón" también va por el conector, sin papel
         HITS.clear()
         page.get_by_role('button', name='Abrir cajón', exact=True).click()
