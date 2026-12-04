@@ -10,6 +10,9 @@ if not exist "%~dp0MigaConector.ps1" (
   pause & exit /b 1
 )
 
+REM Si ya habia una version corriendo, se detiene para que arranque la nueva
+powershell.exe -NoProfile -Command "Get-CimInstance Win32_Process -Filter \"Name='powershell.exe'\" | Where-Object { $_.ProcessId -ne $PID -and $_.CommandLine -like '*-File*MigaConector.ps1*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }"
+
 echo Instalando el Conector de Miga en %DEST% ...
 if not exist "%DEST%" mkdir "%DEST%"
 copy /y "%~dp0MigaConector.ps1" "%DEST%\MigaConector.ps1" >nul

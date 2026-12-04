@@ -15,7 +15,7 @@ import { Skeleton } from '@/components/ui/Skeleton'
 import { formatQty } from '@/lib/catalog'
 import { cn } from '@/lib/cn'
 import { formatDateTime, formatTime } from '@/lib/dates'
-import { openCashDrawer, openDrawer } from '@/lib/cashDrawer'
+import { finishSaleDrawer, openCashDrawer } from '@/lib/cashDrawer'
 import { playCoins } from '@/lib/coinSound'
 import { formatCOP } from '@/lib/money'
 import { cartTotals, fromCents, isWholeUnit, lineTotals, stepQuantity } from '@/lib/pos'
@@ -191,10 +191,15 @@ function SaleDone({ sale, onNext }: { sale: Sale; onNext: () => void }) {
     // Al cobrar: ticket completo (que abre el cajón) o solo una línea que abre el cajón.
     // Una sola vez, aunque el efecto se repita.
     if (saleAction === 'manual' || printed.current) return
+    if (saleAction === 'drawer') {
+      // El cajón ya se pidió al confirmar; aquí solo el respaldo si el conector no lo abrió
+      printed.current = true
+      void finishSaleDrawer(`${sale.number} · ${formatTime(sale.created_at)} · ${formatCOP(sale.total)}`)
+      return
+    }
     const timer = window.setTimeout(() => {  // deja pintar el ticket antes de imprimir
       printed.current = true
-      if (saleAction === 'ticket') window.print()
-      else void openDrawer(`${sale.number} · ${formatTime(sale.created_at)} · ${formatCOP(sale.total)}`)
+      window.print()
     }, 300)
     return () => window.clearTimeout(timer)
   }, [saleAction, sale])
@@ -253,7 +258,9 @@ export default function PosPage() {
                       canDiscount={can('sales.discount')} onClose={() => setCharging(false)}
                       onPaid={(sale) => {
                         setCharging(false); setDone(sale); clear()
-                        if (useDisplayStore.getState().coinSound) playCoins()  // el cajón se abre con el ticket
+                        // El sonido acompaña al cajón: en "solo abrir cajón" ya sonó al confirmar
+                        const display = useDisplayStore.getState()
+                        if (display.coinSound && display.saleAction !== 'drawer') playCoins()
                         void queryClient.invalidateQueries({ queryKey: ['pos-catalog'] })
                         void queryClient.invalidateQueries({ queryKey: ['cash-current'] })
                         void queryClient.invalidateQueries({ queryKey: ['sales'] })

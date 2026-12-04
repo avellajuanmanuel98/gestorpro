@@ -57,7 +57,7 @@ El **Conector de Miga** (`conector/`) es un script de PowerShell, sin instalar n
 - Atiende `POST /cajon` (abre el cajón) y `GET /estado`. Solo acepta pedidos de la dirección de Miga.
 - Manda el comando en crudo (RAW, por la API de impresión de Windows) a "Generic / Text Only" o, si no existe, a POS-80C.
 
-Miga lo llama al cobrar y en el botón **Abrir cajón**. Si no responde en 1,5 s, imprime la línea de respaldo, así que el cajón nunca se queda sin abrir. En **Pantalla e impresora** se ve "Conector del cajón: funcionando / no instalado". La CSP permite `connect-src http://127.0.0.1:17777` y ninguna otra dirección externa.
+Miga lo llama **al tocar "Confirmar pago"**, en paralelo con el registro de la venta, sin esperar al servidor. Así el cajón abre al instante, como el programa anterior. También lo llama el botón **Abrir cajón**. Desde la versión 1.1, el conector busca la impresora una sola vez al arrancar, y no en cada pedido. Si no responde en 1,5 s, imprime la línea de respaldo, así que el cajón nunca se queda sin abrir. En **Pantalla e impresora** se ve "Conector del cajón: funcionando / no instalado". La CSP permite `connect-src http://127.0.0.1:17777` y ninguna otra dirección externa.
 
 **Instalar:** descargar `https://gestorpro-rxy5.onrender.com/conector/MigaConector.zip`, extraerlo y dar doble clic en `instalar-conector.bat`. No pide administrador: copia a `%LOCALAPPDATA%\MigaConector` y deja un lanzador invisible en Inicio. La primera vez, Chrome pide permiso de "red local / dispositivos": **Permitir**. Para comprobar que corre, abrir `http://127.0.0.1:17777/estado`. Registro en `conector.log`.
 

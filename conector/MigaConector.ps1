@@ -26,7 +26,7 @@ $ALLOWED_ORIGINS = @(
   'http://127.0.0.1:8000',
   'http://localhost:8000'
 )
-$VERSION = '1.0'
+$VERSION = '1.1'
 $LOG = Join-Path $PSScriptRoot 'conector.log'
 
 function Write-Log([string]$msg) {
@@ -91,12 +91,20 @@ function Get-TargetPrinter {
   throw 'No encontre la impresora de tickets (ni "Generic / Text Only" ni "POS-80C"). Indicala con -Printer "Nombre".'
 }
 
+# La impresora se busca UNA vez (consultar Windows tarda) y se recuerda; si falla, se busca de nuevo.
+$script:Target = $null
+# ESC p m t1 t2: pulso de 50 ms (t1=25 x 2 ms) y espera de 500 ms (t2=250 x 2 ms)
+[byte[]]$script:Kick = 0x1B, 0x70, [byte]$Pin, 0x19, 0xFA
+
 function Open-Drawer {
-  $target = Get-TargetPrinter
-  # ESC p m t1 t2: pulso de 50 ms (t1=25 x 2 ms) y espera de 500 ms (t2=250 x 2 ms)
-  [byte[]]$kick = 0x1B, 0x70, [byte]$Pin, 0x19, 0xFA
-  [MigaRawPrinter]::Send($target, $kick)
-  return $target
+  if (-not $script:Target) { $script:Target = Get-TargetPrinter }
+  try {
+    [MigaRawPrinter]::Send($script:Target, $script:Kick)
+  } catch {
+    $script:Target = Get-TargetPrinter   # quiza cambio el nombre de la impresora: reintento una vez
+    [MigaRawPrinter]::Send($script:Target, $script:Kick)
+  }
+  return $script:Target
 }
 
 function Send-Response($stream, [int]$status, [string]$reason, [string]$origin, [string]$body) {
@@ -123,6 +131,7 @@ function Send-Response($stream, [int]$status, [string]$reason, [string]$origin, 
 
 function Handle-Client($client) {
   $client.ReceiveTimeout = 3000
+  $client.NoDelay = $true
   $stream = $client.GetStream()
   $reader = New-Object System.IO.StreamReader($stream, [System.Text.Encoding]::ASCII, $false, 1024, $true)
   $requestLine = $reader.ReadLine()
@@ -171,7 +180,8 @@ try { $listener.Start() } catch {
   Write-Log "El puerto $Port ya esta en uso: el conector ya estaba corriendo."
   exit 0
 }
-Write-Log "Conector $VERSION escuchando en 127.0.0.1:$Port"
+try { $script:Target = Get-TargetPrinter } catch { Write-Log "Aviso: $($_.Exception.Message)" }
+Write-Log "Conector $VERSION escuchando en 127.0.0.1:$Port (impresora: $script:Target)"
 while ($true) {
   $client = $listener.AcceptTcpClient()
   try { Handle-Client $client } catch { Write-Log "Error atendiendo un pedido: $($_.Exception.Message)" }

@@ -6,7 +6,10 @@ import Alert from '@/components/ui/Alert'
 import Button from '@/components/ui/Button'
 import Input from '@/components/ui/Input'
 import Modal from '@/components/ui/Modal'
+import { forgetEarlyDrawer, openDrawerEarly } from '@/lib/cashDrawer'
 import { cn } from '@/lib/cn'
+import { playCoins } from '@/lib/coinSound'
+import { useDisplayStore } from '@/store/displayStore'
 import { getErrorMessage } from '@/lib/errors'
 import { formatCOP } from '@/lib/money'
 import { cartTotals, fromCents, CASH_BILLS, newClientId, pressKey, receivedAfterBill, toCents, type CartLine, type PadKey } from '@/lib/pos'
@@ -86,14 +89,25 @@ export default function PaymentModal({ lines, customerId, methods, canDiscount, 
         .map((r) => ({ method: r.methodId, amount: parseAmount(r.amount) })),
     }),
     onSuccess: onPaid,
+    onError: forgetEarlyDrawer,
   })
+  const confirm = () => {
+    if (missing || invalidChange || pay.isPending) return
+    // "Solo abrir cajón": el cajón (y el sonido) van al instante, sin esperar al servidor
+    const display = useDisplayStore.getState()
+    if (display.saleAction === 'drawer') {
+      openDrawerEarly()
+      if (display.coinSound) playCoins()
+    }
+    pay.mutate()
+  }
 
   const cashSingle = single && methodOf(rows[0].methodId).kind === 'cash'
 
   return (
     <Modal title="Cobrar" isOpen onClose={onClose} size="xl">
       <form className="grid gap-x-6 gap-y-4 md:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]"
-            onSubmit={(e) => { e.preventDefault(); if (!missing && !invalidChange) pay.mutate() }}>
+            onSubmit={(e) => { e.preventDefault(); confirm() }}>
         {/* Izquierda: total, medio de pago, lo recibido, el cambio y confirmar */}
         <div className="space-y-3.5 min-w-0">
           <div className="flex items-end justify-between rounded-2xl bg-surface-muted/70 px-5 py-3">
