@@ -16,7 +16,7 @@ import StatusMark from '@/components/ui/StatusMark'
 import { ACTIVE_STATUS } from '@/lib/status'
 import { cn } from '@/lib/cn'
 import Switch from '@/components/ui/Switch'
-import { Factory, Flame } from 'lucide-react'
+import { Armchair, Factory, Flame } from 'lucide-react'
 
 type EditableFields = Pick<Tenant, 'name' | 'legal_name' | 'tax_id' | 'email' | 'phone' | 'city' | 'address'>
 
@@ -101,6 +101,8 @@ const MODULES = [
     text: 'Para negocios que fabrican o preparan lo que venden: recetas con costo, lotes de producción y descuento automático de insumos.' },
   { key: 'waste', icon: Flame, title: 'Mermas',
     text: 'Registrar lo que se pierde (vencido, dañado, sobrante) y ver cuánto cuesta.' },
+  { key: 'tables', icon: Armchair, title: 'Mesas y cuentas abiertas',
+    text: 'Para bares y restaurantes: cada mesa lleva su cuenta durante la visita y se cobra al final.' },
 ]
 
 /** Módulos opcionales: una lavandería no produce; una panadería sí. El servidor también los exige. */

@@ -71,6 +71,7 @@ LOCAL_APPS = [
     'gestorpro.capabilities.assistant',
     'gestorpro.capabilities.production',
     'gestorpro.capabilities.waste',
+    'gestorpro.capabilities.tables',
     # verticals
     'gestorpro.verticals.bakery',
     # platform

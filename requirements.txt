@@ -5,7 +5,7 @@ attrs==26.1.0
 certifi==2026.10.18
 distro==1.9.0
 dj-database-url==3.1.2
-Django==6.0.8
+Django==6.0.11
 django-cors-headers==4.9.0
 djangorestframework==3.18.2
 djangorestframework_simplejwt==5.5.1

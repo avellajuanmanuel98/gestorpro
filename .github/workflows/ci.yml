@@ -65,7 +65,7 @@ jobs:
       - name: Cobertura de los servicios críticos (mínimo 90 %)
         # Dinero, existencias, caja, permisos y empresas: aquí un hueco cuesta plata o datos ajenos
         run: >-
-          coverage report --fail-under=90 --include="gestorpro/core/sales/services.py,gestorpro/core/cash/services.py,gestorpro/core/inventory/services.py,gestorpro/core/purchasing/services.py,gestorpro/core/numbering/services.py,gestorpro/core/entitlements.py,gestorpro/core/tenancy/*,gestorpro/core/identity/*,gestorpro/core/access/*,gestorpro/capabilities/production/services.py,gestorpro/capabilities/waste/services.py,gestorpro/kernel/*"
+          coverage report --fail-under=90 --include="gestorpro/core/sales/services.py,gestorpro/core/cash/services.py,gestorpro/core/inventory/services.py,gestorpro/core/purchasing/services.py,gestorpro/core/numbering/services.py,gestorpro/core/entitlements.py,gestorpro/core/tenancy/*,gestorpro/core/identity/*,gestorpro/core/access/*,gestorpro/capabilities/production/services.py,gestorpro/capabilities/waste/services.py,gestorpro/capabilities/tables/services.py,gestorpro/kernel/*"
 
   frontend:
     name: Frontend (lint, tests, tipos, build)

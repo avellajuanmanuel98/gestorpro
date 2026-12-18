@@ -9,6 +9,7 @@ Fail-closed: un módulo que no está en la lista está apagado.
 OPTIONAL_MODULES = {
     'production': 'Producción y recetas',
     'waste': 'Mermas',
+    'tables': 'Mesas y cuentas abiertas',
 }
 
 

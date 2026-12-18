@@ -12,7 +12,7 @@ SYSTEM_ROLES = {
         'name': 'Administrador',
         'permissions': [
             'tenant.*', 'access.*', 'audit.*', 'customers.*', 'suppliers.*', 'catalog.*',
-            'billing.*', 'reports.*', 'hr.*', 'assistant.*', 'sales.*', 'cash.*',
+            'billing.*', 'reports.*', 'hr.*', 'assistant.*', 'sales.*', 'cash.*', 'tables.*',
             'inventory.*', 'purchases.*', 'recipes.*', 'production.*', 'waste.*',
         ],
     },
@@ -21,7 +21,7 @@ SYSTEM_ROLES = {
         'permissions': [
             'tenant.view', 'customers.*', 'suppliers.view', 'catalog.view', 'catalog.view_costs',
             'billing.view', 'billing.create', 'billing.update', 'billing.apply_discount',
-            'reports.view', 'hr.view', 'assistant.use', 'sales.*', 'cash.*',
+            'reports.view', 'hr.view', 'assistant.use', 'sales.*', 'cash.*', 'tables.*',
             'inventory.view', 'purchases.view', 'recipes.view', 'production.*', 'waste.*',
         ],
     },
@@ -30,6 +30,7 @@ SYSTEM_ROLES = {
         'permissions': [
             'tenant.view', 'customers.view', 'customers.create', 'catalog.view',
             'billing.view', 'billing.create', 'sales.sell', 'sales.view', 'cash.operate', 'waste.register',
+            'tables.use',
         ],
     },
     'INVENTORY': {
