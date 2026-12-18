@@ -35,6 +35,7 @@ api = [
     path('assistant/', include('gestorpro.capabilities.assistant.urls')),
     path('production/', include('gestorpro.capabilities.production.urls')),
     path('waste/', include('gestorpro.capabilities.waste.urls')),
+    path('tables/', include('gestorpro.capabilities.tables.urls')),
     # Verticals
     path('bakery/', include('gestorpro.verticals.bakery.urls')),
 ]

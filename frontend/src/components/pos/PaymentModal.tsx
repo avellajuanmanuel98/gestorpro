@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useMutation } from '@tanstack/react-query'
 import { Banknote, CreditCard, Delete, Landmark, Plus, Smartphone, X } from 'lucide-react'
-import { salesApi, type PaymentMethod, type Sale } from '@/api/pos'
+import { salesApi, type PaymentMethod, type Sale, type SaleInput } from '@/api/pos'
 import Alert from '@/components/ui/Alert'
 import Button from '@/components/ui/Button'
 import Input from '@/components/ui/Input'
@@ -32,13 +32,16 @@ interface Row { methodId: number; amount: string }
 const parseAmount = (v: string) => v.replace(/\./g, '').replace(',', '.')
 const toInput = (cents: number) => (cents % 100 === 0 ? String(cents / 100) : (cents / 100).toFixed(2).replace('.', ','))
 
-export default function PaymentModal({ lines, customerId, methods, canDiscount, onClose, onPaid }: {
+export default function PaymentModal({ lines, customerId, methods, canDiscount, onClose, onPaid, submit, title }: {
   lines: CartLine[]
   customerId: number | null
   methods: PaymentMethod[]
   canDiscount: boolean
   onClose: () => void
   onPaid: (sale: Sale) => void
+  // Cobrar otra cosa que una venta de mostrador (la cuenta de una mesa): por defecto, una venta normal
+  submit?: (payload: SaleInput) => Promise<Sale>
+  title?: string
 }) {
   // Un identificador por intento de cobro: si se reintenta (doble clic, mala señal), el servidor no duplica la venta
   const [clientId] = useState(newClientId)
@@ -81,7 +84,7 @@ export default function PaymentModal({ lines, customerId, methods, canDiscount, 
   }
 
   const pay = useMutation({
-    mutationFn: () => salesApi.create({
+    mutationFn: () => (submit ?? salesApi.create)({
       client_uuid: clientId, customer: customerId,
       discount: canDiscount && discount ? parseAmount(discount) : undefined,
       lines: lines.map((l) => ({ item: l.itemId, quantity: l.quantity })),
@@ -105,7 +108,7 @@ export default function PaymentModal({ lines, customerId, methods, canDiscount, 
   const cashSingle = single && methodOf(rows[0].methodId).kind === 'cash'
 
   return (
-    <Modal title="Cobrar" isOpen onClose={onClose} size="xl">
+    <Modal title={title ?? 'Cobrar'} isOpen onClose={onClose} size="xl">
       <form className="grid gap-x-6 gap-y-4 md:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]"
             onSubmit={(e) => { e.preventDefault(); confirm() }}>
         {/* Izquierda: total, medio de pago, lo recibido, el cambio y confirmar */}

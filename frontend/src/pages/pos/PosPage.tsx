@@ -1,15 +1,20 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { Link } from 'react-router-dom'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { CheckCircle2, Inbox, Minus, Plus, Printer, Search, ShoppingBasket, Trash2, Wallet } from 'lucide-react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Armchair, ArrowLeft, CheckCircle2, Clock, Inbox, Minus, Plus, Printer, Search, ShoppingBasket, Trash2, Wallet, Zap } from 'lucide-react'
 import { customersApi } from '@/api/customers'
 import { cashApi, salesApi, type POSItem, type Sale } from '@/api/pos'
+import { tablesApi, type OpenTab } from '@/api/tables'
 import OpenSessionCard from '@/components/pos/OpenSessionCard'
 import PaymentModal from '@/components/pos/PaymentModal'
 import Receipt, { PrintableReceipt } from '@/components/pos/Receipt'
+import TablesBoard from '@/components/pos/TablesBoard'
+import Alert from '@/components/ui/Alert'
 import Button from '@/components/ui/Button'
 import Combobox from '@/components/ui/Combobox'
 import EmptyState from '@/components/ui/EmptyState'
+import Input from '@/components/ui/Input'
 import Modal from '@/components/ui/Modal'
 import { Skeleton } from '@/components/ui/Skeleton'
 import { formatQty } from '@/lib/catalog'
@@ -17,11 +22,13 @@ import { cn } from '@/lib/cn'
 import { formatDateTime, formatTime } from '@/lib/dates'
 import { finishSaleDrawer, openCashDrawer } from '@/lib/cashDrawer'
 import { playCoins } from '@/lib/coinSound'
+import { getErrorMessage } from '@/lib/errors'
 import { formatCOP } from '@/lib/money'
 import { cartTotals, fromCents, isWholeUnit, lineTotals, stepQuantity } from '@/lib/pos'
-import { useAuthStore, useCan } from '@/store/authStore'
-import { useCartStore } from '@/store/cartStore'
+import { useAuthStore, useCan, useHasModule } from '@/store/authStore'
+import { linesKey, useCartStore } from '@/store/cartStore'
 import { useDisplayStore } from '@/store/displayStore'
+import { toast } from '@/store/toastStore'
 
 const normalize = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
 
@@ -114,8 +121,17 @@ function ProductGrid({ onAdd }: { onAdd: (item: POSItem) => void }) {
   )
 }
 
-function Cart({ sessionLabel, onCharge }: { sessionLabel: string; onCharge: () => void }) {
-  const { lines, customer, setQuantity, remove, setCustomer, clear } = useCartStore()
+interface TabActions {
+  onSave: () => void
+  onBack: () => void
+  onPreBill: () => void
+  onCancel: () => void
+  saving: boolean
+}
+
+function Cart({ sessionLabel, onCharge, tabActions }: { sessionLabel: string; onCharge: () => void; tabActions?: TabActions }) {
+  const { lines, customer, setQuantity, remove, setCustomer, clear, tab, savedKey } = useCartStore()
+  const dirty = tab !== null && linesKey(lines) !== savedKey
   const totals = cartTotals(lines)
   const count = lines.reduce((n, l) => n + (isWholeUnit(l.unit) ? Number(l.quantity) : 1), 0)
   const userName = useAuthStore((st) => st.session?.user.full_name ?? '')
@@ -123,8 +139,14 @@ function Cart({ sessionLabel, onCharge }: { sessionLabel: string; onCharge: () =
   return (
     <div className="flex flex-col h-full min-h-0 bg-surface border border-line rounded-2xl">
       <div className="px-4 pt-4 pb-3 border-b border-line space-y-3">
-        <div className="flex items-center justify-between">
-          <h2 className="text-base font-semibold text-ink">Venta actual</h2>
+        <div className="flex items-center justify-between gap-2">
+          {tab ? (
+            <div className="min-w-0">
+              <h2 className="text-lg font-semibold text-primary-ink truncate">{tab.name}</h2>
+              <p className="text-xs text-ink-muted flex items-center gap-1"><Clock size={12} /> Abierta {formatTime(tab.openedAt)}
+                {dirty && <span className="text-warning font-medium"> · cambios sin guardar</span>}</p>
+            </div>
+          ) : <h2 className="text-base font-semibold text-ink">Venta actual</h2>}
           <Link to="/cash" className="text-xs text-ink-muted hover:text-ink inline-flex items-center gap-1"><Wallet size={13} />{sessionLabel}</Link>
         </div>
         <button type="button" onClick={() => openCashDrawer(userName)} title="Abre el cajón monedero (sin papel si el Conector de Miga está instalado)"
@@ -172,12 +194,39 @@ function Cart({ sessionLabel, onCharge }: { sessionLabel: string; onCharge: () =
           <p className="flex justify-between items-baseline pt-1"><span className="text-ink font-medium">Total</span>
             <span className="text-2xl font-semibold text-ink num">{formatCOP(fromCents(totals.total))}</span></p>
         </div>
-        <Button size="lg" fullWidth className="h-14 text-lg" disabled={!lines.length || lines.some((l) => !(Number(l.quantity) > 0))}
-                onClick={onCharge}>
-          Cobrar{count > 0 && ` · ${count} ${count === 1 ? 'producto' : 'productos'}`}
-        </Button>
-        {lines.length > 0 && (
-          <button type="button" onClick={clear} className="w-full text-sm text-ink-muted hover:text-danger">Vaciar venta</button>
+        {tab && tabActions ? (
+          <>
+            <div className="grid grid-cols-2 gap-2">
+              <Button size="lg" variant="outline" className="h-14 px-2 text-sm leading-tight" loading={tabActions.saving}
+                      disabled={lines.some((l) => !(Number(l.quantity) > 0))} onClick={tabActions.onSave}>
+                Guardar en la mesa
+              </Button>
+              <Button size="lg" className="h-14 text-lg" disabled={!lines.length || lines.some((l) => !(Number(l.quantity) > 0)) || tabActions.saving}
+                      onClick={onCharge}>
+                Cobrar
+              </Button>
+            </div>
+            <div className="flex items-center justify-between gap-2 text-sm">
+              <button type="button" onClick={tabActions.onBack} className="inline-flex items-center gap-1 text-ink-muted hover:text-ink">
+                <ArrowLeft size={14} /> {dirty ? 'Volver sin guardar' : 'Volver a mesas'}
+              </button>
+              <button type="button" onClick={tabActions.onPreBill} disabled={!lines.length}
+                      className="inline-flex items-center gap-1 text-ink-muted hover:text-ink disabled:opacity-50">
+                <Printer size={14} /> Precuenta
+              </button>
+              <button type="button" onClick={tabActions.onCancel} className="text-ink-muted hover:text-danger">Cancelar cuenta</button>
+            </div>
+          </>
+        ) : (
+          <>
+            <Button size="lg" fullWidth className="h-14 text-lg" disabled={!lines.length || lines.some((l) => !(Number(l.quantity) > 0))}
+                    onClick={onCharge}>
+              Cobrar{count > 0 && ` · ${count} ${count === 1 ? 'producto' : 'productos'}`}
+            </Button>
+            {lines.length > 0 && (
+              <button type="button" onClick={clear} className="w-full text-sm text-ink-muted hover:text-danger">Vaciar venta</button>
+            )}
+          </>
         )}
       </div>
     </div>
@@ -236,26 +285,160 @@ function SaleDone({ sale, onNext }: { sale: Sale; onNext: () => void }) {
   )
 }
 
+/** Precuenta de la mesa para la impresora térmica: lo que se lleva hasta ahora, sin cobrar. */
+function PreBill({ name, lines }: { name: string; lines: ReturnType<typeof useCartStore.getState>['lines'] }) {
+  const totals = cartTotals(lines)
+  const row = 'flex justify-between gap-2'
+  return createPortal(
+    <div className="print-only">
+      <div className="print-ticket font-mono text-[12px] leading-snug text-black bg-white">
+        <p className="text-center font-bold text-[14px]">PRECUENTA</p>
+        <p className="text-center font-bold">{name}</p>
+        <p className="text-center">{formatDateTime(new Date().toISOString())}</p>
+        <div className="my-1.5 border-t border-dashed border-black" />
+        {lines.map((l) => (
+          <div key={l.itemId}>
+            <p>{l.name}</p>
+            <p className={row}><span>{formatQty(l.quantity, l.unitSymbol)} × {formatCOP(fromCents(lineTotals(l).total / Number(l.quantity)))}</span>
+              <span>{formatCOP(fromCents(lineTotals(l).total))}</span></p>
+          </div>
+        ))}
+        <div className="my-1.5 border-t border-dashed border-black" />
+        {totals.tax > 0 && <p className={row}><span>Impuestos incluidos</span><span>{formatCOP(fromCents(totals.tax))}</span></p>}
+        <p className={cn(row, 'font-bold text-[14px]')}><span>TOTAL</span><span>{formatCOP(fromCents(totals.total))}</span></p>
+        <p className="text-center text-[10px] mt-2">Precuenta: no es comprobante de pago.</p>
+      </div>
+    </div>,
+    document.body,
+  )
+}
+
+function CancelTabModal({ tabName, hasItems, onClose, onConfirm, pending, error }: {
+  tabName: string; hasItems: boolean; onClose: () => void; onConfirm: (reason: string) => void; pending: boolean; error: unknown
+}) {
+  const [reason, setReason] = useState('')
+  return (
+    <Modal title={`Cancelar la cuenta de ${tabName}`} isOpen onClose={onClose} size="sm">
+      <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); onConfirm(reason) }}>
+        <p className="text-sm text-ink-muted">
+          {hasItems ? 'La cuenta tiene productos y no se cobrarán. Queda registrado quién la canceló y por qué.'
+                    : 'La mesa queda libre.'}
+        </p>
+        {hasItems && <Input label="Motivo" required autoFocus maxLength={200} placeholder="Ej.: se abrió la mesa equivocada"
+                            value={reason} onChange={(e) => setReason(e.target.value)} />}
+        {error != null && <Alert tone="danger">{getErrorMessage(error)}</Alert>}
+        <div className="flex justify-end gap-2">
+          <Button type="button" variant="ghost" onClick={onClose}>Volver</Button>
+          <Button type="submit" variant="danger" loading={pending} disabled={hasItems && !reason.trim()}>Cancelar cuenta</Button>
+        </div>
+      </form>
+    </Modal>
+  )
+}
+
 export default function PosPage() {
   const queryClient = useQueryClient()
   const can = useCan()
+  const hasTables = useHasModule()('tables')
   const session = useQuery({ queryKey: ['cash-current'], queryFn: cashApi.current })
   const methods = useQuery({ queryKey: ['payment-methods'], queryFn: salesApi.paymentMethods, staleTime: 300_000 })
-  const { lines, customer, add, clear } = useCartStore()
+  const { lines, customer, add, clear, tab, loadTab } = useCartStore()
   const [charging, setCharging] = useState(false)
   const [done, setDone] = useState<Sale | null>(null)
+  const [mode, setMode] = useState<'tables' | 'quick'>('tables')
+  const [cancelling, setCancelling] = useState(false)
+
+  const refreshTables = () => void queryClient.invalidateQueries({ queryKey: ['tables'] })
+  const tabPayload = () => useCartStore.getState().lines.map((l) => ({ item: l.itemId, quantity: l.quantity }))
+
+  // Si otra persona cambió la cuenta, se recarga la versión guardada y se avisa
+  const onTabError = async (error: unknown) => {
+    toast.error(getErrorMessage(error))
+    const current = useCartStore.getState().tab
+    if (current) {
+      try { loadTab(await tablesApi.get(current.id)) } catch { clear() }
+    }
+  }
+  const saveTab = useMutation({
+    mutationFn: () => {
+      const t = useCartStore.getState().tab!
+      return tablesApi.setLines(t.id, t.version, tabPayload())
+    },
+    onError: onTabError,
+  })
+  const cancelTab = useMutation({
+    mutationFn: (reason: string) => tablesApi.cancel(useCartStore.getState().tab!.id, reason),
+    onSuccess: (closed) => { toast.success(`Cuenta de ${closed.name} cancelada`); setCancelling(false); clear(); refreshTables() },
+  })
+
+  const openTab = (opened: OpenTab) => {
+    if (!tab && useCartStore.getState().lines.length
+        && !window.confirm('Hay una venta rápida sin cobrar. Si abres la mesa, se descarta. ¿Continuar?')) return
+    loadTab(opened)
+  }
+  const saveAndBack = async () => {
+    const saved = await saveTab.mutateAsync().catch(() => null)
+    if (!saved) return
+    toast.success(`Guardado en ${saved.name}`)
+    clear()
+    refreshTables()
+  }
+  const chargeTab = async () => {
+    const state = useCartStore.getState()
+    if (state.tab && linesKey(state.lines) !== state.savedKey) {   // primero se guarda lo último que se agregó
+      const saved = await saveTab.mutateAsync().catch(() => null)
+      if (!saved) return
+      loadTab(saved)
+    }
+    setCharging(true)
+  }
 
   if (session.isLoading) return <div className="p-8"><Skeleton height={400} /></div>
   if (!session.data) return <div className="px-4"><OpenSessionCard /></div>
 
   const s = session.data
+  const showBoard = hasTables && mode === 'tables' && !tab
+  const modeButton = (value: 'tables' | 'quick', label: string, Icon: typeof Armchair) => (
+    <button type="button" role="tab" aria-selected={mode === value} onClick={() => setMode(value)}
+            className={cn('h-10 px-4 rounded-lg text-sm font-medium inline-flex items-center gap-1.5 transition-colors',
+              mode === value ? 'bg-surface text-ink shadow-sm' : 'text-ink-muted hover:text-ink')}>
+      <Icon size={15} />{label}
+    </button>
+  )
   return (
-    <div className="h-[calc(100dvh-3.5rem)] xl:h-dvh p-3 md:p-5 grid gap-4 grid-cols-[minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_380px] grid-rows-[minmax(0,1fr)_minmax(0,1fr)] lg:grid-rows-1">
-      <ProductGrid onAdd={(item) => add(item)} />
-      <Cart sessionLabel={`${s.register_name} · ${s.opened_by_name}`} onCharge={() => setCharging(true)} />
+    <div className="h-[calc(100dvh-3.5rem)] xl:h-dvh p-3 md:p-5 flex flex-col gap-3">
+      {hasTables && !tab && (
+        <div role="tablist" aria-label="Forma de vender" className="self-start inline-flex gap-1 rounded-xl bg-surface-muted p-1">
+          {modeButton('tables', 'Mesas', Armchair)}
+          {modeButton('quick', 'Venta rápida', Zap)}
+        </div>
+      )}
+      {showBoard ? (
+        <div className="flex-1 min-h-0"><TablesBoard onOpen={openTab} /></div>
+      ) : (
+        <div className="flex-1 min-h-0 grid gap-4 grid-cols-[minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_380px] grid-rows-[minmax(0,1fr)_minmax(0,1fr)] lg:grid-rows-1">
+          <ProductGrid onAdd={(item) => add(item)} />
+          <Cart sessionLabel={`${s.register_name} · ${s.opened_by_name}`}
+                onCharge={() => (tab ? void chargeTab() : setCharging(true))}
+                tabActions={tab ? {
+                  onSave: () => void saveAndBack(),
+                  onBack: () => { clear(); refreshTables() },
+                  onPreBill: () => window.print(),
+                  onCancel: () => setCancelling(true),
+                  saving: saveTab.isPending,
+                } : undefined} />
+        </div>
+      )}
+      {saveTab.isError && tab && <Alert tone="danger">{getErrorMessage(saveTab.error)}</Alert>}
+      {tab && !charging && !done && <PreBill name={tab.name} lines={lines} />}
       {charging && methods.data && (
         <PaymentModal lines={lines} customerId={customer?.id ?? null} methods={methods.data}
                       canDiscount={can('sales.discount')} onClose={() => setCharging(false)}
+                      title={tab ? `Cobrar · ${tab.name}` : undefined}
+                      submit={tab ? (payload) => tablesApi.charge(tab.id, {
+                        client_uuid: payload.client_uuid, customer: payload.customer, discount: payload.discount,
+                        payments: payload.payments,
+                      }) : undefined}
                       onPaid={(sale) => {
                         setCharging(false); setDone(sale); clear()
                         // El sonido acompaña al cajón: en "solo abrir cajón" ya sonó al confirmar
@@ -265,7 +448,13 @@ export default function PosPage() {
                         void queryClient.invalidateQueries({ queryKey: ['cash-current'] })
                         void queryClient.invalidateQueries({ queryKey: ['sales'] })
                         void queryClient.invalidateQueries({ queryKey: ['sales-today'] })
+                        refreshTables()
                       }} />
+      )}
+      {cancelling && tab && (
+        <CancelTabModal tabName={tab.name} hasItems={useCartStore.getState().savedKey !== ''}
+                        onClose={() => setCancelling(false)} onConfirm={(reason) => cancelTab.mutate(reason)}
+                        pending={cancelTab.isPending} error={cancelTab.error} />
       )}
       {done && <SaleDone sale={done} onNext={() => setDone(null)} />}
     </div>
