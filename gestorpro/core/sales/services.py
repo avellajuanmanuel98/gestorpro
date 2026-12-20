@@ -70,6 +70,8 @@ def _build_lines(raw_lines: list[dict], locked: dict) -> list[SaleLine]:
             raise ValidationError({'lines': 'Uno de los productos no existe.'})
         if not item.is_active or not item.is_sellable:
             raise ValidationError({'lines': f'«{item.name}» no está disponible para la venta.'})
+        if item.price <= 0:
+            raise ValidationError({'lines': f'«{item.name}» no tiene precio. Pónselo en Inventario → Productos.'})
         if item.unit.code == 'und' and qty != qty.to_integral_value():
             raise ValidationError({'lines': f'«{item.name}» se vende por unidades enteras.'})
         subtotal = money(qty * item.price)

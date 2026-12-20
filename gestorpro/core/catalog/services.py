@@ -39,8 +39,14 @@ def next_code(kind: str) -> str:
     return f'{prefix}-{(max(numbers) + 1) if numbers else 1:04d}'
 
 
-def normalize(data: dict, instance: Item | None = None) -> dict:
-    """Ajusta y valida los datos de un ítem antes de guardarlo. Devuelve los datos a guardar."""
+def normalize(data: dict, instance: Item | None = None, allow_no_price: bool = False) -> dict:
+    """
+    Ajusta y valida los datos de un ítem antes de guardarlo. Devuelve los datos a guardar.
+
+    `allow_no_price` (solo la importación, solo ítems nuevos): un producto vendible puede
+    crearse sin precio (queda en 0). Un producto así no aparece en el POS y la venta,
+    las cuentas de mesa y la facturación lo rechazan hasta que alguien le ponga precio.
+    """
     get = lambda key, default=None: data.get(key, getattr(instance, key, default) if instance else default)  # noqa: E731
     kind = data['kind'] = get('kind', Item.Kind.FINISHED_GOOD)
     errors = {}
@@ -58,7 +64,10 @@ def normalize(data: dict, instance: Item | None = None) -> dict:
     sellable = get('is_sellable')
     if sellable:
         if Decimal(get('price', 0) or 0) <= 0:
-            errors['price'] = 'Indica el precio de venta.'
+            if allow_no_price and instance is None:
+                data['price'] = Decimal('0')
+            else:
+                errors['price'] = 'Indica el precio de venta.'
     else:
         data['price'] = Decimal('0')
         data['tax_rate'] = Decimal('0')

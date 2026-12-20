@@ -190,3 +190,10 @@ def test_the_module_is_closed_for_businesses_without_tables(bar):
         assert res.status_code == 403 and res.data['detail'].code == 'module_disabled', url
     with tenant_context(shop):
         assert not DiningTable.objects.exists()
+
+
+def test_a_product_without_price_cannot_go_on_a_tab(bar):
+    free = make_item(bar['t'], 'Michelada', '0')
+    tab = open_table(bar).data
+    res = set_lines(bar, tab, [(free, '1')])
+    assert res.status_code == 400 and 'no tiene precio' in str(res.data)

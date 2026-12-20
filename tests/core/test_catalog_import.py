@@ -1,14 +1,17 @@
 """Importación de productos e ingredientes desde Excel o CSV."""
 import io
+import uuid
 from decimal import Decimal
 
 import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
 from openpyxl import Workbook, load_workbook
 
+from gestorpro.core.cash.models import CashRegister
 from gestorpro.core.catalog.importer import number
 from gestorpro.core.catalog.models import Category, Item
 from gestorpro.core.inventory.models import StockMovement
+from gestorpro.core.sales.models import PaymentMethod
 from gestorpro.core.tenancy.context import tenant_context
 from tests import support as s
 
@@ -52,17 +55,57 @@ def test_preview_saves_nothing_and_flags_each_row(shop):
         ['Gaseosa', '', 'Bebidas', 'Volador', 'und', 2521, 19, 1700, 24],
         ['Torta', '', '', '', 'bandeja', 5000, 0, '', ''],
         ['Sin precio', '', '', 'Reventa', 'und', '', 0, '', ''],
+        ['Precio cero', '', '', 'Reventa', 'und', 0, 0, '', ''],
         ['', '', '', '', '', '', '', '', ''],
     ])
     res = shop['admin'].post(URL + '?group=products', {'file': upload}, format='multipart')
     assert res.status_code == 200
     status = {r['name']: r['status'] for r in res.data['rows']}
     assert status == {'Pan de bono': 'new', 'Producto Importadora': 'exists', 'Gaseosa': 'error',
-                      'Torta': 'error', 'Sin precio': 'error'}
-    assert res.data['summary'] == {'new': 1, 'exists': 1, 'error': 3}
+                      'Torta': 'error', 'Sin precio': 'new', 'Precio cero': 'new'}
+    assert res.data['summary'] == {'new': 3, 'exists': 1, 'error': 2}
+    no_price = {r['name']: r['no_price'] for r in res.data['rows']}
+    assert no_price['Sin precio'] and no_price['Precio cero'] and not no_price['Pan de bono']
     assert res.data['new_categories'] == ['Panes']
     with tenant_context(shop['t']):
         assert not Item.objects.filter(name='Pan de bono').exists()
+
+
+def test_a_product_imported_without_price_cannot_be_sold_until_it_gets_one(shop):
+    upload = xlsx([['Nombre', 'Tipo', 'Precio sin IVA', 'IVA %'], ['Michelada', 'Elaborado', '', 0]])
+    res = shop['admin'].post(URL + '?group=products&confirm=1', {'file': upload}, format='multipart')
+    assert res.status_code == 200 and res.data['created'] == 1
+    with tenant_context(shop['t']):
+        item = Item.objects.get(name='Michelada')
+        register, cash = CashRegister.objects.get(), PaymentMethod.objects.get(code='cash')
+    assert item.price == 0 and item.is_sellable and item.is_active
+
+    api = shop['admin']
+    pos = api.get('/api/sales/catalog/').data['items']
+    assert item.id not in [i['id'] for i in pos]  # no se ofrece en Vender
+    api.post('/api/cash/sessions/', {'register': register.id, 'opening_amount': '0'}, format='json')
+    sale = {'client_uuid': str(uuid.uuid4()), 'lines': [{'item': item.id, 'quantity': '1'}],
+            'payments': [{'method': cash.id, 'amount': '1000'}]}
+    res = api.post('/api/sales/', sale, format='json')
+    assert res.status_code == 400 and 'no tiene precio' in str(res.data)
+    customer = s.make_customer(shop['t'])
+    res = api.post(s.ENDPOINTS['invoices'], s.invoice_payload(customer.id, item.id, unit_price='0'), format='json')
+    assert res.status_code == 400 and 'no tiene precio' in str(res.data)
+
+    # Por el formulario sigue siendo obligatorio: al editarlo hay que ponerle precio.
+    res = api.patch(f'/api/catalog/items/{item.id}/', {'name': 'Michelada roja'}, format='json')
+    assert res.status_code == 400 and 'price' in res.data
+    assert api.patch(f'/api/catalog/items/{item.id}/', {'price': '15000'}, format='json').status_code == 200
+    assert item.id in [i['id'] for i in api.get('/api/sales/catalog/').data['items']]
+    assert api.post('/api/sales/', {**sale, 'client_uuid': str(uuid.uuid4()),
+                                    'payments': [{'method': cash.id, 'amount': '15000'}]},
+                    format='json').status_code == 201
+
+
+def test_only_the_import_can_create_a_product_without_price(shop):
+    res = shop['admin'].post('/api/catalog/items/', {'name': 'Mojito', 'kind': 'finished_good', 'unit': 'und',
+                                                     'price': '0'}, format='json')
+    assert res.status_code == 400 and 'price' in res.data
 
 
 def test_confirm_creates_items_categories_and_opening_stock(shop):

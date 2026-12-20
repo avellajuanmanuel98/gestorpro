@@ -70,6 +70,8 @@ export interface ImportRow {
   kind: string | null
   unit: string
   price: string | null
+  /** Producto que se crea sin precio: no aparece en Vender hasta ponérselo. */
+  no_price?: boolean
   stock: string | null
   new_category: string | null
   status: 'new' | 'exists' | 'error'

@@ -216,12 +216,13 @@ class Importer:
                 errors.append('Nombre repetido en el archivo.')
             seen.add(name_key)
             if status == 'new' and not errors:
-                serializer = ItemSerializer(data=data, context={'request': self.request})
+                serializer = ItemSerializer(data=data, context={'request': self.request, 'allow_no_price': True})
                 if not serializer.is_valid():
                     errors += [f'{k}: {" ".join(map(str, v))}' for k, v in serializer.errors.items()]
             results.append({'line': row['_line'], 'name': data['name'], 'code': data.get('code', ''),
                             'kind': data.get('kind'), 'unit': data.get('unit', 'und'),
-                            'price': str(data['price']) if 'price' in data else None,
+                            'price': str(data['price']) if data.get('price') else None,
+                            'no_price': data.get('kind') in Item.PRODUCT_KINDS and not data.get('price'),
                             'stock': str(data['stock']) if 'stock' in data else None,
                             'new_category': new_category,
                             'status': 'error' if errors else status, 'errors': errors, '_data': data})
@@ -245,7 +246,7 @@ class Importer:
                 if key not in self.categories:
                     self.categories[key] = Category.objects.create(name=r['new_category'], kind=self.category_kind)
                 data['category'] = self.categories[key].id
-            serializer = ItemSerializer(data=data, context={'request': self.request})
+            serializer = ItemSerializer(data=data, context={'request': self.request, 'allow_no_price': True})
             serializer.is_valid(raise_exception=True)
             created.append(create_item(serializer, self.request))
         return created

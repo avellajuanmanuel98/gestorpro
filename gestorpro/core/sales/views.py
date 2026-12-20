@@ -42,12 +42,13 @@ def local_day_bounds(tenant, day):
 
 
 class POSCatalogView(APIView):
-    """GET /api/sales/catalog/ — todo lo vendible y activo, en una sola respuesta para que el POS sea instantáneo."""
+    """GET /api/sales/catalog/ — lo vendible, activo y con precio, en una respuesta: el POS es instantáneo."""
     permission_classes = [HasTenantPermission]
     required_permissions = {'GET': 'sales.sell'}
 
     def get(self, request):
-        items = (Item.objects.select_related('unit').filter(is_active=True, is_sellable=True)
+        # Sin precio (importado sin precio) no se ofrece: se vendería en $0.
+        items = (Item.objects.select_related('unit').filter(is_active=True, is_sellable=True, price__gt=0)
                  .order_by('name')[:POS_CATALOG_MAX])
         used = {i.category_id for i in items}
         categories = Category.objects.filter(id__in=used).order_by('name').values('id', 'name')
