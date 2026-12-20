@@ -91,7 +91,8 @@ class ItemSerializer(CostAwareMixin, TenantModelSerializer):
         attrs = super().validate(attrs)
         if 'avg_cost' in attrs and not _can_see_costs(self):
             raise PermissionDenied('No tienes permiso para registrar costos.')
-        return services.normalize(attrs, self.instance)
+        return services.normalize(attrs, self.instance,
+                                  allow_no_price=self.context.get('allow_no_price', False))
 
 
 class ItemListSerializer(CostAwareMixin, serializers.ModelSerializer):

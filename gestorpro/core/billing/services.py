@@ -34,6 +34,8 @@ def _build_line(position, data, membership):
         if not membership.has_perm('billing.override_price'):
             raise ValidationError({'items': f'No tienes permiso para cambiar el precio de "{product.name}".'})
         unit_price = money(requested)
+    if unit_price <= 0:
+        raise ValidationError({'items': f'"{product.name}" no tiene precio. Pónselo en Inventario → Productos.'})
     quantity = to_decimal(data['quantity'])
     line_subtotal = money(quantity * unit_price)
     tax_amount = percentage_of(line_subtotal, product.tax_rate)

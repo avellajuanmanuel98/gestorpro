@@ -129,8 +129,9 @@ function ItemsTab({ group, canManage }: { group: ItemGroup; canManage: boolean }
   ]
   const columns: Column<Item>[] = group === 'products'
     ? [nameCell, category,
-       { key: 'price', header: 'Precio', align: 'right', cell: (i) => (
-         <span className="num">{formatCOP(i.price)}{i.unit !== 'und' && <span className="text-ink-subtle"> / {i.unit_symbol}</span>}</span>
+       { key: 'price', header: 'Precio', align: 'right', cell: (i) => (Number(i.price) <= 0
+         ? <span className="text-xs font-medium text-warning" title="No aparece en Vender hasta que le pongas precio">Sin precio</span>
+         : <span className="num">{formatCOP(i.price)}{i.unit !== 'und' && <span className="text-ink-subtle"> / {i.unit_symbol}</span>}</span>
        ) },
        ...costCols, { key: 'stock', header: 'Existencia', align: 'right', cell: (i) => <Stock item={i} /> }, status]
     : [nameCell, category, { key: 'stock', header: 'Existencia', align: 'right', cell: (i) => <Stock item={i} /> },

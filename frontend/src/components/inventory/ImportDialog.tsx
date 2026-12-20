@@ -91,7 +91,9 @@ export default function ImportDialog({ group, onDone }: { group: ItemGroup; onDo
                     <td className="py-1.5 px-3 text-ink-muted num">{r.line}</td>
                     <td className="py-1.5 px-3 text-ink">{r.name || '—'}
                       {r.errors.map((e) => <span key={e} className="block text-xs text-danger">{e}</span>)}</td>
-                    <td className="py-1.5 px-3 text-right num">{r.price ? formatCOP(r.price) : '—'}</td>
+                    <td className="py-1.5 px-3 text-right num">
+                      {r.price ? formatCOP(r.price) : r.no_price && r.status === 'new'
+                        ? <span className="text-xs font-medium text-warning">Sin precio</span> : '—'}</td>
                     <td className="py-1.5 px-3 text-right num">{r.stock ? formatQty(r.stock, r.unit) : '—'}</td>
                     <td className="py-1.5 px-3"><StatusMark status={ROW_STATUS[r.status]} /></td>
                   </tr>
@@ -99,6 +101,9 @@ export default function ImportDialog({ group, onDone }: { group: ItemGroup; onDo
               </tbody>
             </table>
           </div>
+          {preview.rows.some((r) => r.no_price && r.status === 'new') && (
+            <Alert tone="info">Los productos <strong>sin precio</strong> se crean, pero no aparecen en Vender hasta que les pongas precio en Inventario → Productos.</Alert>
+          )}
           {s.error > 0 && <p className="text-xs text-ink-muted">Puedes corregir el archivo y volver a subirlo, o importar ahora solo los válidos.</p>}
           {confirm.isError && <Alert tone="danger">{getErrorMessage(confirm.error)}</Alert>}
           <div className="flex flex-wrap justify-end gap-2">
