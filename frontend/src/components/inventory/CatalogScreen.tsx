@@ -82,7 +82,8 @@ function ItemsTab({ group, canManage }: { group: ItemGroup; canManage: boolean }
     }),
     placeholderData: (prev) => prev,
   })
-  const del = useDeleteDialog<Item>((i) => catalogApi.deleteItem(i.id), 'items', (i) => `«${i.name}» eliminado`)
+  const del = useDeleteDialog<Item, { archived: boolean }>((i) => catalogApi.deleteItem(i.id), 'items',
+    (i, r) => (r.archived ? `«${i.name}» eliminado. Sus ventas pasadas se conservan en los reportes.` : `«${i.name}» eliminado`))
   const starter = useMutation({
     mutationFn: catalogApi.loadStarterCatalog,
     onSuccess: ({ created }) => {
@@ -193,8 +194,11 @@ function ItemsTab({ group, canManage }: { group: ItemGroup; canManage: boolean }
         {importing && <ImportDialog group={group} onDone={() => setImporting(false)} />}
       </Modal>
       <ConfirmDialog isOpen={del.target !== null} title={`Eliminar ${copy.noun}`} confirmLabel="Eliminar"
-                     description={<>Se eliminará <strong className="text-ink">{del.target?.name}</strong>. Si aparece en facturas no podrá
-                       eliminarse; en ese caso desactívalo.</>}
+                     description={group === 'products'
+                       ? <>Se eliminará <strong className="text-ink">{del.target?.name}</strong> del catálogo. Si ya tiene ventas, esas ventas
+                           se conservan en la caja y los reportes.</>
+                       : <>Se eliminará <strong className="text-ink">{del.target?.name}</strong>. Si aparece en compras, recetas o producciones
+                           no podrá eliminarse; en ese caso desactívalo.</>}
                      loading={del.loading} error={del.error} onConfirm={del.confirm} onClose={del.close} />
     </div>
   )

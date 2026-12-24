@@ -4,14 +4,15 @@ import { getErrorMessage } from './errors'
 import { toast } from '@/store/toastStore'
 
 /** Estado + mutación para el diálogo de confirmación de borrado de una lista. */
-export function useDeleteDialog<T>(remove: (item: T) => Promise<void>, invalidate: string, successMessage: (item: T) => string) {
+export function useDeleteDialog<T, R = void>(remove: (item: T) => Promise<R>, invalidate: string,
+                                            successMessage: (item: T, result: R) => string) {
   const queryClient = useQueryClient()
   const [target, setTarget] = useState<T | null>(null)
   const mutation = useMutation({
     mutationFn: () => remove(target as T),
-    onSuccess: () => {
+    onSuccess: (result) => {
       queryClient.invalidateQueries({ queryKey: [invalidate] })
-      toast.success(successMessage(target as T))
+      toast.success(successMessage(target as T, result))
       setTarget(null)
     },
   })

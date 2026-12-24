@@ -35,8 +35,10 @@ export const catalogApi = {
   updateItem: async (id: number, payload: ItemPayload): Promise<Item> =>
     (await apiClient.patch<Item>(`/catalog/items/${id}/`, payload)).data,
 
-  deleteItem: async (id: number): Promise<void> => {
-    await apiClient.delete(`/catalog/items/${id}/`)
+  /** Borra el ítem; si ya tiene ventas u otro historial lo archiva (oculto, historial intacto). */
+  deleteItem: async (id: number): Promise<{ archived: boolean }> => {
+    const res = await apiClient.delete(`/catalog/items/${id}/`)
+    return { archived: Boolean(res.data?.archived) }
   },
 
   /** Productos e ingredientes activos en o por debajo de su mínimo */

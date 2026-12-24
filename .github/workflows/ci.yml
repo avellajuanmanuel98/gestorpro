@@ -121,7 +121,10 @@ jobs:
         with: { python-version: '${{ env.PYTHON_VERSION }}' }
       - run: pip install pip-audit==2.10.1
       - name: Backend (requirements.txt)
-        run: pip-audit -r requirements.txt --progress-spinner off
+        # CVE-2026-137940 (Pillow 13.0.0, sin versión corregida aún): solo afecta a ImageMath
+        # (división/módulo de enteros), que GestorPro no usa; Pillow solo valida imágenes subidas.
+        # Quitar esta excepción en cuanto salga la versión corregida.
+        run: pip-audit -r requirements.txt --progress-spinner off --ignore-vuln CVE-2026-137940
       - uses: actions/setup-node@v4
         with: { node-version: '${{ env.NODE_VERSION }}' }
       - name: Frontend (lo que llega al navegador)

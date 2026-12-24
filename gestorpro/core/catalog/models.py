@@ -127,6 +127,10 @@ class Item(AuthoredTenantModel):
     # Bebidas preparadas (tinto, café con leche): al venderse descuentan los
     # ingredientes de su receta activa; el producto en sí no maneja existencias.
     consume_on_sale = models.BooleanField(verbose_name='descuenta ingredientes al vender', default=False)
+    # "Eliminado" un producto que ya tiene historial (ventas, compras, mesas cobradas): no se
+    # borra para no alterar ventas, caja ni inventario pasados; queda inactivo y oculto del
+    # catálogo. Las ventas pasadas lo siguen mostrando con su nombre.
+    archived_at = models.DateTimeField(verbose_name='eliminado el', null=True, blank=True, editable=False)
 
     # Auditoría: cambios de precio, impuesto o costo generan un evento propio
     audit_field_events = {
