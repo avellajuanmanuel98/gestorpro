@@ -150,9 +150,9 @@ class Importer:
         self.units.update({k: self.units[v] for k, v in (('unidad', 'und'), ('unidades', 'und'), ('u', 'und'),
                                                          ('kilo', 'kg'), ('kilos', 'kg'), ('gramos', 'g'),
                                                          ('litros', 'l'), ('lt', 'l')) if v in self.units})
-        existing = Item.objects.values_list('code', 'name')
-        self.codes = {_key(c) for c, _ in existing}
-        self.names = {_key(n) for _, n in existing}
+        existing = Item.objects.values_list('code', 'name', 'archived_at')
+        self.codes = {_key(c) for c, _, _ in existing}  # el código sigue siendo único, aun eliminado
+        self.names = {_key(n) for _, n, archived in existing if archived is None}
 
     def _payload(self, row: dict) -> tuple[dict, list[str], str | None]:
         """Datos para ItemSerializer, errores de formato y nombre de una categoría a crear."""

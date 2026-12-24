@@ -1,9 +1,12 @@
 from decimal import Decimal
 
+from django.apps import apps
 from django.db import transaction
 from django.db.models import Count, F, ProtectedError, Q
-from rest_framework import generics
+from django.utils import timezone
+from rest_framework import generics, status
 from rest_framework.exceptions import ValidationError
+from rest_framework.response import Response
 
 from gestorpro.core import entitlements
 from gestorpro.core.access.permissions import HasTenantPermission
@@ -71,7 +74,7 @@ class ItemListCreateView(TenantListCreateView):
     ordering = ['name', 'id']
 
     def get_queryset(self):
-        qs = super().get_queryset().select_related('category', 'unit')
+        qs = super().get_queryset().select_related('category', 'unit').filter(archived_at__isnull=True)
         params = self.request.query_params
         if params.get('group') in GROUPS:
             qs = qs.filter(GROUPS[params['group']])
@@ -119,7 +122,7 @@ class ItemDetailView(TenantDetailView):
     required_permissions = DETAIL_PERMS
 
     def get_queryset(self):
-        return super().get_queryset().select_related('category', 'unit')
+        return super().get_queryset().select_related('category', 'unit').filter(archived_at__isnull=True)
 
     @transaction.atomic
     def perform_update(self, serializer):
@@ -129,11 +132,44 @@ class ItemDetailView(TenantDetailView):
             entitlements.check_limit(self.request.membership.tenant_id, 'products', services.products_count)
         super().perform_update(serializer)
 
-    def perform_destroy(self, instance):
+    @transaction.atomic
+    def destroy(self, request, *args, **kwargs):
+        """
+        Eliminar un ítem:
+          - sin historial, o con solo su saldo inicial: se borra de verdad;
+          - un producto con historial (ventas, compras, mesas cobradas): se archiva. Queda
+            inactivo y fuera del catálogo, pero ventas, caja e inventario pasados no cambian.
+        Responde 204 si se borró y 200 {"archived": true} si se archivó.
+        """
+        item = self.get_object()
+        _refuse_if_on_open_tab(item)
+        before, pk = audit.snapshot(item), item.pk
         try:
-            super().perform_destroy(instance)
+            with transaction.atomic():
+                StockMovement.objects.filter(item=item, type=StockMovement.Type.OPENING).delete()
+                item.delete()
         except ProtectedError:
-            raise ValidationError('El ítem aparece en documentos; desactívalo en lugar de eliminarlo.')
+            if item.kind not in Item.PRODUCT_KINDS:
+                raise ValidationError('El ingrediente aparece en compras, recetas o producciones; '
+                                      'desactívalo en lugar de eliminarlo.') from None
+            item.is_active, item.archived_at = False, timezone.now()
+            item.save(update_fields=['is_active', 'archived_at', 'updated_at'])
+            audit.record('catalog.item.archived', target=item,
+                         summary=f'Eliminó «{item.name}» (tenía ventas: su historial se conserva)')
+            return Response({'archived': True}, status=status.HTTP_200_OK)
+        audit.record_deleted(item, before, pk)
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+def _refuse_if_on_open_tab(item):
+    """Un producto en una cuenta de mesa abierta no se elimina: la cuenta ya no se podría cobrar."""
+    if not apps.is_installed('gestorpro.capabilities.tables'):
+        return
+    TabLine = apps.get_model('tables', 'TabLine')
+    line = TabLine.objects.filter(item=item, tab__status='open').select_related('tab').first()
+    if line:
+        raise ValidationError(f'«{item.name}» está en la cuenta abierta «{line.tab.name}». '
+                              'Quítalo de la cuenta o cóbrala antes de eliminarlo.')
 
 
 class LowStockView(TenantListCreateView):

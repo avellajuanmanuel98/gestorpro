@@ -123,4 +123,4 @@ def normalize(data: dict, instance: Item | None = None, allow_no_price: bool = F
 
 def products_count() -> int:
     """Consumo del límite `products` del plan: solo lo que se gestiona como producto."""
-    return Item.objects.filter(kind__in=Item.PRODUCT_KINDS).count()
+    return Item.objects.filter(kind__in=Item.PRODUCT_KINDS, archived_at__isnull=True).count()
